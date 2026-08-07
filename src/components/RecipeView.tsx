@@ -22,7 +22,7 @@ export function RecipeView({
   return (
     <Shell
       step={3}
-      eyebrow="Heat on"
+      eyebrow={recipe.tradition}
       title={recipe.title}
       intro={recipe.description}
       footer={

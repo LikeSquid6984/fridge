@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { generateRecipe } from "./recipe";
+import { generateRecipe, stripStepNumber } from "./recipe";
 import { GeminiRateLimitError } from "./gemini";
 import { DEFAULT_PREFERENCES, type Constraints } from "./schema";
 
@@ -32,6 +32,7 @@ const constraints: Constraints = {
 
 const validRecipe = {
   title: "Omelette",
+  tradition: "French",
   description: "Fast eggs.",
   servings: 2,
   prepMinutes: 5,
@@ -39,6 +40,20 @@ const validRecipe = {
   ingredients: [{ name: "eggs", grams: 200, usdaQuery: "egg, whole, raw, fresh" }],
   steps: ["Beat the eggs.", "Cook them."],
 };
+
+describe("stripStepNumber", () => {
+  it.each([
+    ["1. Peel the onion.", "Peel the onion."],
+    ["2) Heat the oil.", "Heat the oil."],
+    ["Step 3: Season well.", "Season well."],
+    ["10 - Rest the meat.", "Rest the meat."],
+    ["- Chop the garlic.", "Chop the garlic."],
+    ["Add 2 tablespoons of oil.", "Add 2 tablespoons of oil."],
+    ["Simmer for 15 minutes.", "Simmer for 15 minutes."],
+  ])("%s -> %s", (input, expected) => {
+    expect(stripStepNumber(input)).toBe(expected);
+  });
+});
 
 describe("generateRecipe", () => {
   beforeEach(() => {
@@ -116,6 +131,26 @@ describe("generateRecipe", () => {
     const prompt = promptOf(0);
     expect(prompt).toContain("600");
     expect(prompt).toContain("40");
+  });
+
+  it("asks for a real dish from a named tradition", async () => {
+    vi.mocked(fetch).mockResolvedValue(modelResponse(validRecipe));
+    await generateRecipe(["potato", "beetroot"], constraints);
+    const prompt = promptOf(0);
+    expect(prompt).toMatch(/established dish/i);
+    expect(prompt).toMatch(/tradition/i);
+    expect(prompt).toMatch(/Sauté/); // the banned invented-title example
+  });
+
+  it("strips model-added step numbering so the UI does not double-number", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      modelResponse({
+        ...validRecipe,
+        steps: ["1. Peel the onion.", "2) Heat the oil.", "Step 3: Season well."],
+      }),
+    );
+    const recipe = await generateRecipe(["eggs"], constraints);
+    expect(recipe.steps).toEqual(["Peel the onion.", "Heat the oil.", "Season well."]);
   });
 
   it("states vegan rather than vegetarian when vegan is set", async () => {

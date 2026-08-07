@@ -5,6 +5,7 @@ const RESPONSE_SCHEMA = {
   type: "OBJECT",
   properties: {
     title: { type: "STRING" },
+    tradition: { type: "STRING" },
     description: { type: "STRING" },
     servings: { type: "INTEGER" },
     prepMinutes: { type: "INTEGER" },
@@ -25,6 +26,7 @@ const RESPONSE_SCHEMA = {
   },
   required: [
     "title",
+    "tradition",
     "description",
     "servings",
     "prepMinutes",
@@ -69,29 +71,74 @@ function dietText(prefs: Constraints["preferences"]): string {
 }
 
 function buildPrompt(ingredients: string[], c: Constraints): string {
-  return `Write one recipe using only the ingredients listed below, plus water.
+  return `You are a cook with real range. Someone has sent you what is in their kitchen and wants
+something genuinely worth eating tonight — not an assembly of whatever is in front of them.
 
-Available ingredients:
+In their kitchen:
 ${ingredients.map((i) => `- ${i}`).join("\n")}
 
-Requirements:
+Constraints:
 - Serves ${c.servings}.
 - Meal: ${c.mealType}.
 - ${TIME_TEXT[c.timeBand]}
 - ${macroText(c.macroTarget)}
 ${dietText(c.preferences)}
 
-You do not have to use every ingredient. Do not introduce ingredients that are not listed.
+## Choose a real dish
 
-For every ingredient in your recipe you must give:
-- "grams": the total weight used across the whole recipe, as a number.
-- "usdaQuery": a search phrase for the USDA FoodData Central database, written the way USDA names foods. Describe the raw whole food, not a processed product.
+Start by identifying an established dish from an actual cooking tradition that these ingredients
+genuinely make. Name it by the name people call it. Put the tradition in "tradition"
+(e.g. "North Indian", "Sicilian", "Levantine", "Cantonese", "Gujarati").
+
+If you adapt a classic to fit what is available, adapt a specific classic and say so in the
+description.
+
+Do NOT invent a dish by welding ingredients to a cooking verb. These titles mean you have failed:
+- "Spiced Beetroot and Potato Sauté"
+- "Roasted Tomato and Potato with Spices"
+- "Garlic Chicken and Broccoli Bowl"
+A dish has a name and a home. "Aloo tamatar ki sabzi" is a dish. "Potato tomato curry" is a
+description of one.
+
+## Cook it properly
+
+- Fewer ingredients used well beats more ingredients used badly. Leave things out deliberately.
+  You do not have to use everything listed, and a short ingredient list is often the better answer.
+- Build flavour in stages. Get real colour on things before adding liquid. Bloom whole spices in
+  fat. Season at each stage, not only at the end.
+- Give sensory cues for doneness, not only clock times: "until the edges are deep brown and
+  catching on the pan", not "cook for 5 minutes".
+- Where a technique carries the dish, say why in that step, briefly — resting meat, not crowding
+  the pan, letting a base cook down properly before liquid goes in.
+- Finish deliberately. Almost every good dish ends with something that lifts it: acid, a raw
+  aromatic, fresh herbs, a knob of fat, or a texture contrast. Include that step.
+
+Do not introduce ingredients that are not in the list above. Water, and heat, are assumed.
+
+## Required output details
+
+For every ingredient you use, give:
+- "grams": total weight used across the whole recipe, as a number.
+- "usdaQuery": a search phrase for the USDA FoodData Central nutrition database, written the way
+  USDA names foods. Describe the raw whole food, not a processed product.
   Good: "chicken, broiler, breast, meat only, raw"
   Bad: "chicken breast" (this matches sliced lunchmeat)
   Good: "egg, whole, raw, fresh"
   Bad: "eggs"
 
-Write the steps as clear numbered instructions, one action per step.`;
+Each step is one action. Write the steps as plain sentences — do NOT put numbers, "Step 1:", or
+bullets at the start of a step. The app numbers them.`;
+}
+
+/*
+  Models re-number steps despite being told not to, which would render as "01  1. Peel…"
+  next to the app's own numbering. Strip any leading marker defensively.
+*/
+export function stripStepNumber(step: string): string {
+  return step
+    .replace(/^\s*(?:step\s*)?\d+\s*[.):\-–]\s*/i, "")
+    .replace(/^\s*[-*•]\s*/, "")
+    .trim();
 }
 
 export async function generateRecipe(
@@ -112,7 +159,12 @@ export async function generateRecipe(
     }
 
     const parsed = RecipeSchema.safeParse(raw);
-    if (parsed.success) return parsed.data;
+    if (parsed.success) {
+      return {
+        ...parsed.data,
+        steps: parsed.data.steps.map(stripStepNumber).filter(Boolean),
+      };
+    }
     lastError = parsed.error;
   }
 

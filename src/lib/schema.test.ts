@@ -27,6 +27,7 @@ describe("VisionResultSchema", () => {
 describe("RecipeSchema", () => {
   const valid = {
     title: "Omelette",
+    tradition: "French",
     description: "Fast eggs.",
     servings: 2,
     prepMinutes: 5,

@@ -22,6 +22,7 @@ export type RecipeIngredient = z.infer<typeof RecipeIngredientSchema>;
 
 export const RecipeSchema = z.object({
   title: z.string().min(1),
+  tradition: z.string().min(1),
   description: z.string(),
   servings: z.number().int().positive(),
   prepMinutes: z.number().int().nonnegative(),
