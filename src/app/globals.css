@@ -1,26 +1,96 @@
 @import "tailwindcss";
 
+/*
+  Direction: "fridge light in a dark kitchen".
+  Cold blue-greys are storage. One warm amber is food.
+  The accent warms as the user moves from cold shelves to a cooked meal —
+  --step-accent is re-pointed per step by the step shell.
+*/
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --night: #12161c; /* the dark kitchen */
+  --shelf: #1b222b; /* raised surfaces */
+  --edge: #2b3542; /* hairlines and borders */
+  --fridgelight: #e8f4f2; /* the pale glow spilling out */
+  --frost: #93a8b2; /* cold secondary text */
+  --amber: #f0b429; /* food, warmth, the thing you cook */
+  --ember: #e2703a; /* deepest warmth, final step only */
+  --alarm: #ff8a7a; /* errors, warm but wrong */
+
+  --step-accent: var(--fridgelight);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-night: var(--night);
+  --color-shelf: var(--shelf);
+  --color-edge: var(--edge);
+  --color-fridgelight: var(--fridgelight);
+  --color-frost: var(--frost);
+  --color-amber: var(--amber);
+  --color-ember: var(--ember);
+  --color-alarm: var(--alarm);
+  --color-accent: var(--step-accent);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-display: var(--font-display);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--night);
+  color: var(--fridgelight);
+  font-family: var(--font-body), system-ui, sans-serif;
+  /* A cold pool of light from the top, as if the door is open. */
+  background-image: radial-gradient(
+    120% 70% at 50% -10%,
+    rgba(150, 200, 210, 0.1) 0%,
+    transparent 60%
+  );
+  background-attachment: fixed;
+}
+
+/* The glow of a lit fridge interior, used on the primary panel of each step. */
+.lit {
+  background: linear-gradient(180deg, rgba(232, 244, 242, 0.07) 0%, rgba(232, 244, 242, 0.02) 100%);
+  border: 1px solid var(--edge);
+  box-shadow:
+    inset 0 1px 0 rgba(232, 244, 242, 0.09),
+    0 18px 40px -24px rgba(0, 0, 0, 0.9);
+}
+
+.display {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+/* Appliance nameplate: small, wide, quiet. */
+.plate {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.6875rem;
+}
+
+.readout {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
