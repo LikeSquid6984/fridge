@@ -33,7 +33,10 @@ export default function Home() {
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [lastConstraints, setLastConstraints] = useState<Constraints | null>(null);
 
-  // localStorage is only available in the browser, so read it after mount.
+  // Reading localStorage during render (instead of after mount) would make the
+  // client's first render diverge from the server-rendered HTML and trigger a
+  // hydration mismatch, so this intentionally reads it in an effect instead.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setPreferences(loadPreferences()), []);
 
   async function requestRecipe(constraints: Constraints) {

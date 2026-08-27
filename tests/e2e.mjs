@@ -115,6 +115,81 @@ try {
     !externalCalls.some((h) => /googleapis|nal\.usda\.gov/.test(h)),
     externalCalls.length ? `saw: ${[...new Set(externalCalls)].join(", ")}` : "no external hosts");
   check("no console errors", consoleErrors.length === 0, consoleErrors.join(" | "));
+
+  // --- Error path: an ingredient with no USDA match -------------------------
+  // The matching logic itself is proven by nutrition.test.ts (9 unit tests).
+  // This only checks the UI actually surfaces an uncounted ingredient rather
+  // than silently dropping it — so the recipe response is mocked to guarantee
+  // one, instead of hoping the live model happens to ask for something obscure.
+  await page.route("**/api/recipe", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        recipe: {
+          title: "Test Dish",
+          tradition: "Test",
+          description: "A fixture recipe for the uncounted-ingredient path.",
+          servings: 2,
+          prepMinutes: 5,
+          cookMinutes: 5,
+          ingredients: [
+            { name: "eggs", grams: 100, usdaQuery: "egg, whole, raw, fresh" },
+            { name: "unobtanium stew cube", grams: 50, usdaQuery: "unobtanium stew cube" },
+          ],
+          steps: ["Cook the eggs.", "Add the stew cube."],
+        },
+        nutrition: {
+          total: { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5 },
+          perServing: { calories: 71.5, protein: 6.3, carbs: 0.35, fat: 4.75 },
+          matches: [
+            { name: "eggs", grams: 100, matchedDescription: "Egg, whole, raw, fresh", macros: { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5 } },
+            { name: "unobtanium stew cube", grams: 50, matchedDescription: null, macros: null },
+          ],
+          uncounted: ["unobtanium stew cube"],
+          complete: false,
+        },
+      }),
+    }),
+  );
+  await page.goto(BASE);
+  await page.waitForLoadState("networkidle");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: /^Read/ }).click();
+  await page.getByText("Did I get it right?").waitFor({ timeout: 90_000 });
+  await page.getByRole("button", { name: /^Use \d+ ingredient/ }).click();
+  await page.getByText("How are we cooking?").waitFor({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Write the recipe" }).click();
+  await page.getByText("Estimated macros per serving").waitFor({ timeout: 10_000 });
+  await page.screenshot({ path: path.join(SHOTS, "8-usda-miss.png"), fullPage: true });
+
+  const missBody = await page.locator("section:has-text('Estimated macros')").textContent();
+  check("an unmatched ingredient is named rather than silently dropped",
+    /Not included in these totals.*unobtanium stew cube/i.test(missBody ?? ""));
+  await page.unroute("**/api/recipe");
+
+  // --- Error path: Gemini rate limit (mocked 429) ---------------------------
+  await page.route("**/api/analyze", (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Gemini free-tier rate limit reached. Wait a minute and try again.", retryable: true }),
+    }),
+  );
+  await page.goto(BASE);
+  await page.waitForLoadState("networkidle");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: /^Read/ }).click();
+
+  const errorAlert = page.locator('[role="alert"]:has-text("rate limit")');
+  await errorAlert.waitFor({ timeout: 10_000 });
+  await page.screenshot({ path: path.join(SHOTS, "9-rate-limit.png"), fullPage: true });
+
+  check("a 429 shows a clear, retryable message instead of crashing",
+    /rate limit/i.test((await errorAlert.textContent()) ?? ""));
+  check("the retry button is offered for a retryable error",
+    await page.getByRole("button", { name: "Try again" }).isVisible());
+  await page.unroute("**/api/analyze");
 } catch (err) {
   failed = true;
   console.log("FAIL  run threw:", err.message);
